@@ -11,6 +11,7 @@ import { reverseModelName } from "../proxy/model-mapping";
 import {
   ANTIGRAVITY_MODEL_LABEL,
   ANTIGRAVITY_SETTINGS_PATH,
+  fetchAntigravityModelLabels,
   formatAntigravityEnvironmentCommands,
   writeAntigravityConfig,
 } from "./antigravity";
@@ -976,9 +977,29 @@ async function configAntigravity(baseUrl: string, outputPath?: string): Promise<
     }
   }
 
-  const written = writeAntigravityConfig(targets.map(({ path }) => path));
+  const models = await fetchAntigravityModelLabels(baseUrl);
+  let model = ANTIGRAVITY_MODEL_LABEL;
+  if (models === null) {
+    console.log(`[Config] Model catalog unavailable at ${baseUrl}. Using ${model}.`);
+  } else {
+    const first = models[0];
+    if (!first) {
+      console.error(`[Config] No Antigravity-compatible Gemini models found at ${baseUrl}.`);
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log("\nAvailable Gemini models for Antigravity CLI.\n");
+    for (const [index, label] of models.entries()) console.log(`  ${index + 1}) ${label}`);
+    const choice = await prompt("\nSelect model [1]: ");
+    const index = Number.parseInt(choice, 10) - 1;
+    model = models[index] ?? first;
+    if (choice && models[index] === undefined) console.log("Invalid choice, using first model.");
+  }
+
+  const written = writeAntigravityConfig(targets.map(({ path }) => path), model);
   for (const path of written) console.log(`[Config] Wrote ${path}`);
-  console.log(`[Config] Using ${ANTIGRAVITY_MODEL_LABEL} via ${baseUrl}`);
+  console.log(`[Config] Using ${model} via ${baseUrl}`);
   if (outputPath) console.log(`Place the settings file at ${defaultPath} before launching agy.`);
   for (const { windows } of targets) {
     console.log(`\n${formatAntigravityEnvironmentCommands(baseUrl, windows)}`);

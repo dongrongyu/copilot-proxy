@@ -93,9 +93,11 @@ Configure `agy` from WSL, Linux, macOS, or Windows.
 copilot-proxy config antigravity
 ```
 
-Setup merges `~/.gemini/antigravity-cli/settings.json` for the selected client. On Windows this path is under `%USERPROFILE%`. When WSL detects a Windows home, you can configure WSL, Windows, or both. The default model is **Gemini 4 Neon (XHigh)** with a 1,048,576-token context window, including up to 65,536 tokens for the response. With `--output <path>`, setup writes the settings to the specified file.
+Setup lists the running proxy's Gemini models that `agy` supports and saves the chosen model with the highest shared effort. Press Enter to select **Gemini 4 Neon (XHigh)** when available. Neon has a 1,048,576-token context window, including up to 65,536 tokens for the response. Use `/model` in Antigravity to switch models.
 
-Run the environment commands printed by setup. In Bash or Zsh, the snippet appends a function that passes the proxy URL and placeholder API key to `agy`. In Windows PowerShell, the commands save those variables for your Windows user account. Start a new terminal and run `agy`. The proxy URL comes from the address and port in `config.yaml`.
+Setup merges `~/.gemini/antigravity-cli/settings.json` for the selected client. On Windows this path is under `%USERPROFILE%`. When WSL detects a Windows home, you can configure WSL, Windows, or both. With `--output <path>`, setup writes the settings to the specified file.
+
+Run the environment commands printed by setup. The Bash or Zsh command appends two exports to your shell startup file. In Windows PowerShell, the commands save the variables for your Windows user account. Start a new terminal and run `agy`. The proxy URL comes from the address and port in `config.yaml`. If you copied an earlier `agy()` function into your shell profile, replace that block with the two exports.
 
 The one-session launcher also defaults to Neon (XHigh).
 

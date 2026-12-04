@@ -2,7 +2,11 @@ import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "fs";
 import { dirname, join } from "path";
 import { tmpdir } from "os";
-import { writeAntigravityConfig } from "../../../src/cli/antigravity";
+import {
+  antigravityModelLabels,
+  formatAntigravityEnvironmentCommands,
+  writeAntigravityConfig,
+} from "../../../src/cli/antigravity";
 import {
   writeClaudeConfig,
   writeCodexConfig,
@@ -160,18 +164,19 @@ describe("Non-interactive config writers", () => {
       mkdirSync(dirname(windowsPath), { recursive: true });
       writeFileSync(windowsPath, '\uFEFF{\r\n  "showThinking": true\r\n}\r\n');
 
-      expect(writeAntigravityConfig([linuxPath, windowsPath])).toEqual([linuxPath, windowsPath]);
+      expect(writeAntigravityConfig([linuxPath, windowsPath], "Gemini 4 Carbon (High)"))
+        .toEqual([linuxPath, windowsPath]);
       const windowsSettings = readFileSync(windowsPath, "utf-8");
       expect(JSON.parse(windowsSettings)).toEqual({
         showThinking: true,
         modelProvider: "gemini",
-        model: "Gemini 4 Neon (XHigh)",
+        model: "Gemini 4 Carbon (High)",
       });
       expect(windowsSettings).not.toMatch(/[^\r]\n/);
       const linuxSettings = readFileSync(linuxPath, "utf-8");
       expect(JSON.parse(linuxSettings)).toEqual({
         modelProvider: "gemini",
-        model: "Gemini 4 Neon (XHigh)",
+        model: "Gemini 4 Carbon (High)",
       });
       expect(linuxSettings).not.toContain("\r\n");
     });
@@ -186,5 +191,26 @@ describe("Non-interactive config writers", () => {
       expect(readFileSync(linuxPath, "utf-8")).toBe('{"showThinking":true}\n');
       expect(readFileSync(windowsPath, "utf-8")).toBe("{invalid");
     });
+  });
+});
+
+describe("Antigravity setup", () => {
+  test("lists compatible Copilot models with their highest common effort", () => {
+    const models = antigravityModelLabels([
+      { id: "gpt-6-astra", supported_endpoints: ["/chat/completions"] },
+      { id: "gemini-4-neon", capabilities: { supports: { reasoning_effort: ["low", "xhigh"] } } },
+      { id: "gemini-4-argon", supported_endpoints: [] },
+      { id: "gemini-4-carbon", capabilities: { supports: { reasoning_effort: ["low", "medium", "high", "xhigh"] } } },
+      { id: "gemini-4-hydrogen", capabilities: { supports: { reasoning_effort: ["low", "medium"] } } },
+    ]);
+
+    expect(models).toEqual(["Gemini 4 Neon (XHigh)", "Gemini 4 Carbon (High)", "Gemini 4 Hydrogen (Medium)"]);
+  });
+
+  test("prints direct shell exports for manual activation", () => {
+    const instructions = formatAntigravityEnvironmentCommands("http://127.0.0.1:8989", false);
+    expect(instructions).toContain("export GEMINI_API_KEY='copilot-proxy'");
+    expect(instructions).toContain("export GOOGLE_GEMINI_BASE_URL='http://127.0.0.1:8989'");
+    expect(instructions).not.toContain("agy() {");
   });
 });

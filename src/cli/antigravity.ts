@@ -1,11 +1,52 @@
 import { spawnSync } from "child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { basename, dirname } from "path";
+import type { CopilotModel } from "../auth/state";
 import { loadConfig } from "../config/loader";
 
 export const ANTIGRAVITY_DEFAULT_MODEL = "gemini-4-neon-xhigh";
 export const ANTIGRAVITY_MODEL_LABEL = "Gemini 4 Neon (XHigh)";
 export const ANTIGRAVITY_SETTINGS_PATH = [".gemini", "antigravity-cli", "settings.json"] as const;
+
+const GEMINI_EFFORT_LABELS = { xhigh: "XHigh", high: "High", medium: "Medium", low: "Low" };
+const HIGH_EFFORTS = ["high", "medium", "low"] as const;
+const XHIGH_EFFORTS = ["xhigh", ...HIGH_EFFORTS] as const;
+
+// agy saves the built-in model's display label, including its effort.
+const BUILTIN_GEMINI_MODELS = [
+  ["gemini-4-neon", "Gemini 4 Neon", XHIGH_EFFORTS],
+  ["gemini-4-carbon", "Gemini 4 Carbon", HIGH_EFFORTS],
+  ["gemini-4-hydrogen", "Gemini 4 Hydrogen", XHIGH_EFFORTS],
+  ["gemini-4-argon", "Gemini 4 Argon", HIGH_EFFORTS],
+  ["gemini-3.8-flash", "Gemini 3.8 Flash", HIGH_EFFORTS],
+  ["gemini-3.7-flash", "Gemini 3.7 Flash", HIGH_EFFORTS],
+  ["gemini-3.6-flash", "Gemini 3.6 Flash", HIGH_EFFORTS],
+  ["gemini-3.1-pro-preview", "Gemini 3.1 Pro", ["high", "low"]],
+] as const;
+
+export function antigravityModelLabels(catalog: CopilotModel[]): string[] {
+  return BUILTIN_GEMINI_MODELS.flatMap(([id, name, efforts]) => {
+    const model = catalog.find((entry) => entry?.id === id);
+    if (!model || (model.supported_endpoints && !model.supported_endpoints.includes("/chat/completions"))) {
+      return [];
+    }
+
+    const supported = model.capabilities?.supports?.reasoning_effort;
+    const effort = efforts.find((level) => supported?.includes(level)) ?? efforts[0];
+    return [`${name} (${GEMINI_EFFORT_LABELS[effort]})`];
+  });
+}
+
+export async function fetchAntigravityModelLabels(baseUrl: string): Promise<string[] | null> {
+  try {
+    const response = await fetch(`${baseUrl}/v1/models`, { signal: AbortSignal.timeout(1500) });
+    if (!response.ok) return null;
+    const { data } = (await response.json()) as { data?: CopilotModel[] };
+    return Array.isArray(data) ? antigravityModelLabels(data) : null;
+  } catch {
+    return null;
+  }
+}
 
 function buildAntigravityEnv(baseUrl: string): Record<string, string> {
   return {
@@ -33,22 +74,17 @@ export function formatAntigravityEnvironmentCommands(baseUrl: string, windows: b
   const bash = basename(process.env.SHELL ?? "") === "bash";
   const profile = bash ? "$HOME/.bashrc" : "${ZDOTDIR:-$HOME}/.zshrc";
   const alternate = bash ? "${ZDOTDIR:-$HOME}/.zshrc" : "$HOME/.bashrc";
-  const assignments = env.map(([key, value]) => `${key}=${quoteShell(value)}`).join(" ");
   return [
     `Run this command in ${bash ? "Bash" : "Zsh"} to set the environment for agy. Use "${alternate}" for ${bash ? "Zsh" : "Bash"}.`,
     `cat >> "${profile}" <<'COPILOT_PROXY_AGY'`,
     "",
-    "# Copilot Proxy for Antigravity CLI",
-    "unalias agy 2>/dev/null || true",
-    "agy() {",
-    `  ${assignments} command agy "$@"`,
-    "}",
+    ...env.map(([key, value]) => `export ${key}=${quoteShell(value)}`),
     "COPILOT_PROXY_AGY",
     `Open a new terminal or run source "${profile}", then run agy.`,
   ].join("\n");
 }
 
-export function writeAntigravityConfig(paths: string[]): string[] {
+export function writeAntigravityConfig(paths: string[], model = ANTIGRAVITY_MODEL_LABEL): string[] {
   const updates = paths.map((path) => {
     const existing = existsSync(path) ? readFileSync(path, "utf-8") : "{}";
     const settings = JSON.parse(existing.replace(/^\uFEFF/, ""));
@@ -59,7 +95,7 @@ export function writeAntigravityConfig(paths: string[]): string[] {
     const updated = JSON.stringify({
       ...settings,
       modelProvider: "gemini",
-      model: ANTIGRAVITY_MODEL_LABEL,
+      model,
     }, null, 2).replaceAll("\n", eol) + eol;
     return { path, existing, updated };
   });
