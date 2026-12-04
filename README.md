@@ -1,6 +1,6 @@
 # copilot-proxy
 
-Expose your GitHub Copilot subscription as **OpenAI-**, **Anthropic-**, and **Gemini-compatible** HTTP endpoints, so any tool that speaks those APIs — Claude Code, Codex CLI, Gemini CLI, custom scripts — can route through Copilot.
+Expose your GitHub Copilot subscription as **OpenAI-**, **Anthropic-**, and **Gemini-compatible** HTTP endpoints, so any tool that speaks those APIs — Claude Code, Codex CLI, Gemini CLI, Antigravity CLI, custom scripts — can route through Copilot.
 
 Runs on Node.js ≥ 20 (or [Bun](https://bun.sh/) in development).
 
@@ -19,7 +19,7 @@ Runs on Node.js ≥ 20 (or [Bun](https://bun.sh/) in development).
 - **Auto-refreshing Copilot token** — the short-lived upstream token is refreshed in the background; only the long-lived GitHub login ever needs your attention
 - **Model aliasing** — configurable `exact` / `prefix` tables map incoming names to Copilot IDs (e.g. `claude-opus-4-6` → `claude-opus-4.6`), shipping with sensible defaults that resolve to each family's strongest model
 - **5-category token tracking** — every request logged with input / cache-creation / cache-read / output / reasoning tokens, duration, status
-- **One-shot client configuration** for Claude Code, Codex, and Gemini CLIs
+- **One-shot client configuration** for Claude Code, Codex, Gemini CLI, and Antigravity CLI
 - **systemd user service** — install/uninstall as a background service on Linux/WSL
 
 ## Getting started
@@ -84,6 +84,27 @@ Codex must be installed for the target client. Windows discovery supports the Po
 `config codex` configures all available GPT models with their full context windows advertised by Copilot and model-specific, prompt-safe auto-compaction limits, including GPT models not yet bundled with Codex. Models supporting 1M or 1.05M tokens use that full window; models with smaller limits keep their actual maximum rather than being forced to 1M. Each target uses its own Codex installation's bundled metadata so WSL and Windows clients can run different versions. The generated `copilot-proxy-models.json` is referenced through `model_catalog_json`, so switching models uses each model's own limits. If a target's catalog cannot be generated, the existing configuration is preserved. Restart Codex after saving active tasks to load the updated catalog; clients using a shared daemon may also need that daemon restarted. The configuration command does not restart Codex automatically.
 
 `config claude` offers **GPT models alongside Claude ones** — select e.g. `gpt-6-astra[1m]` and Claude Code runs on it, with tool calls, multi-turn sessions, and web search all working. The one thing you lose is the thinking display: Copilot does not emit reasoning content for GPT models, so the model still reasons (and reasoning tokens are still billed and logged) but Claude Code has nothing to render.
+
+### Antigravity CLI
+
+Configure `agy` from WSL, Linux, macOS, or Windows.
+
+```bash
+copilot-proxy config antigravity
+```
+
+Setup merges `~/.gemini/antigravity-cli/settings.json` for the selected client. On Windows this path is under `%USERPROFILE%`. When WSL detects a Windows home, you can configure WSL, Windows, or both. The default model is **Gemini 4 Neon (XHigh)** with a 1,048,576-token context window, including up to 65,536 tokens for the response. With `--output <path>`, setup writes the settings to the specified file.
+
+Run the environment commands printed by setup. In Bash or Zsh, the snippet appends a function that passes the proxy URL and placeholder API key to `agy`. In Windows PowerShell, the commands save those variables for your Windows user account. Start a new terminal and run `agy`. The proxy URL comes from the address and port in `config.yaml`.
+
+The one-session launcher also defaults to Neon (XHigh).
+
+```bash
+copilot-proxy antigravity
+copilot-proxy antigravity -- -p "Reply with exactly OK"
+```
+
+Use `--model <id>` to select another Gemini model available through Copilot. Use `--base-url http://127.0.0.1:8080` if you started the proxy on a different port.
 
 ### Service management
 
@@ -151,7 +172,9 @@ Default is `xhigh`. Setting it via the CLI **applies instantly to the running pr
 > - the Anthropic `/v1/messages` path for thinking requests (Claude Code), and
 > - the OpenAI `/v1/responses` path when the request already carries a `reasoning` object **and the selected Copilot model supports the Responses API** (for example Codex / GPT-6 Astra).
 >
-> Models without that capability (e.g. Claude 4.5 / Haiku), requests with no thinking/reasoning section, Gemini endpoints, and `/v1/responses` requests that must fall back to `/chat/completions` are left unchanged. On the direct `/v1/responses` path, a caller-provided `reasoning.effort` is preserved (and clamped if needed); otherwise the proxy's configured effort is used as the default. The effort actually sent is recorded in the request logs (`copilot-proxy logs`).
+> Models without that capability (e.g. Claude 4.5 / Haiku), requests with no thinking/reasoning section, and `/v1/responses` requests that must fall back to `/chat/completions` are left unchanged. On the direct `/v1/responses` path, a caller-provided `reasoning.effort` is preserved (and clamped if needed); otherwise the proxy's configured effort is used as the default. The effort actually sent is recorded in the request logs (`copilot-proxy logs`).
+
+Gemini generation requests can set `generationConfig.thinkingConfig.thinkingLevel`. The proxy forwards the requested effort, clamped to the model's supported levels, and records the effort in the request log.
 
 ---
 
@@ -163,8 +186,11 @@ copilot-proxy <command> [options]
 Commands:
   start [-p <port>] [-H <host>]        start the proxy server (foreground)
   login [--msft-ghe-endpoint]          sign in via GitHub or msft.ghe.com
-  config <claude|codex|gemini>         configure a client tool
+  config <claude|codex|gemini|antigravity>
+                                       configure a client tool
          [-o <path>]                   override the settings output path
+  antigravity [--base-url <url>] [--model <id>] [-- <agy args>]
+                                       launch agy with Gemini 4 Neon by default
   usage [-m <YYYY-MM>]                 show token usage statistics
   logs  [-l <n>] [-e] [--model <m>]    show recent request logs
         [-d <YYYY-MM-DD>]

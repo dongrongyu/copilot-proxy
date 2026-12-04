@@ -10,6 +10,7 @@ import {
 import {
   adjustResponsesReasoningForModel,
   clampEffortToSupported,
+  geminiEffortForModel,
 } from "../../../src/proxy/reasoning-effort";
 
 // Effort ladders advertised by the live Copilot catalog (verified empirically):
@@ -155,5 +156,20 @@ describe("adjustResponsesReasoningForModel", () => {
 
     expect(adjusted.effort).toBe("");
     expect(adjusted.payload).toBe(payload);
+  });
+});
+
+describe("geminiEffortForModel", () => {
+  test("honors the Gemini thinking level and clamps it to the Copilot model's ladder", () => {
+    initState({ ...DEFAULT_CONFIG, effort: "medium" });
+    const model = "gemini-4-neon";
+    getState().models = {
+      data: [{ id: model, capabilities: { supports: { reasoning_effort: ["low", "medium", "high", "xhigh"] } } }],
+    };
+
+    expect(geminiEffortForModel("XHIGH", model)).toBe("xhigh");
+    expect(geminiEffortForModel("MAX", model)).toBe("xhigh");
+    expect(geminiEffortForModel("LOW", model)).toBe("low");
+    expect(geminiEffortForModel(undefined, model)).toBe("");
   });
 });

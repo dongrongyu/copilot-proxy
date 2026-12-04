@@ -72,6 +72,12 @@ function resolveEffortForModel(model: string, requested = ""): string {
   return clampEffortToSupported(target, supported);
 }
 
+/** Translate a Gemini thinking level to the model's supported Copilot effort. */
+export function geminiEffortForModel(thinkingLevel: unknown, model: string): string {
+  const requested = normalizeEffortValue(thinkingLevel);
+  return EFFORT_LADDER.includes(requested) ? resolveEffortForModel(model, requested) : "";
+}
+
 /**
  * Apply the proxy's configured effort to an OpenAI Responses payload when the
  * caller has opted into reasoning (`payload.reasoning` present as an object)

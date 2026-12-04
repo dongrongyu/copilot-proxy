@@ -2,6 +2,7 @@ import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "fs";
 import { dirname, join } from "path";
 import { tmpdir } from "os";
+import { writeAntigravityConfig } from "../../../src/cli/antigravity";
 import {
   writeClaudeConfig,
   writeCodexConfig,
@@ -9,7 +10,7 @@ import {
   buildCodexProxyToml,
 } from "../../../src/cli/config";
 
-describe("Config writers (non-interactive, portal-shared)", () => {
+describe("Non-interactive config writers", () => {
   let dir: string;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "cp-writers-"));
@@ -149,6 +150,41 @@ describe("Config writers (non-interactive, portal-shared)", () => {
       expect(env).toContain("GEMINI_API_KEY=my-real-key");
       expect(env).toContain("OTHER=keep");
       expect(env).toContain("GEMINI_MODEL=gemini-2.5-flash");
+    });
+  });
+
+  describe("writeAntigravityConfig", () => {
+    test("merges WSL and Windows native settings with their existing line endings", () => {
+      const linuxPath = join(dir, "wsl", "settings.json");
+      const windowsPath = join(dir, "windows", "settings.json");
+      mkdirSync(dirname(windowsPath), { recursive: true });
+      writeFileSync(windowsPath, '\uFEFF{\r\n  "showThinking": true\r\n}\r\n');
+
+      expect(writeAntigravityConfig([linuxPath, windowsPath])).toEqual([linuxPath, windowsPath]);
+      const windowsSettings = readFileSync(windowsPath, "utf-8");
+      expect(JSON.parse(windowsSettings)).toEqual({
+        showThinking: true,
+        modelProvider: "gemini",
+        model: "Gemini 4 Neon (XHigh)",
+      });
+      expect(windowsSettings).not.toMatch(/[^\r]\n/);
+      const linuxSettings = readFileSync(linuxPath, "utf-8");
+      expect(JSON.parse(linuxSettings)).toEqual({
+        modelProvider: "gemini",
+        model: "Gemini 4 Neon (XHigh)",
+      });
+      expect(linuxSettings).not.toContain("\r\n");
+    });
+
+    test("checks all settings files before updating either target", () => {
+      const linuxPath = join(dir, "linux.json");
+      const windowsPath = join(dir, "windows.json");
+      writeFileSync(linuxPath, '{"showThinking":true}\n');
+      writeFileSync(windowsPath, "{invalid");
+
+      expect(() => writeAntigravityConfig([linuxPath, windowsPath])).toThrow();
+      expect(readFileSync(linuxPath, "utf-8")).toBe('{"showThinking":true}\n');
+      expect(readFileSync(windowsPath, "utf-8")).toBe("{invalid");
     });
   });
 });

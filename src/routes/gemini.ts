@@ -17,6 +17,7 @@ import { ensureCopilotToken, getCopilotBaseUrl } from "../auth/copilot-token";
 import { getState, type CopilotModel } from "../auth/state";
 import { getCopilotHeaders } from "../proxy/headers";
 import { fetchUpstream } from "../proxy/request";
+import { geminiEffortForModel } from "../proxy/reasoning-effort";
 import { logRequest, type RequestLogEntry } from "../usage/logger";
 import { buildOpenAIRequestFromGemini } from "../translator/gemini-to-openai";
 import { convertOpenAIResponseToGemini } from "../translator/openai-to-gemini";
@@ -209,6 +210,9 @@ async function handleGenerateContent(
     stream: isStreaming,
     payload,
   });
+  const effort = geminiEffortForModel(payload?.generationConfig?.thinkingConfig?.thinkingLevel, model);
+  if (effort) openaiPayload.reasoning_effort = effort;
+  const log = { ...makeLogEntry(requestId, model, endpoint, startTime), effort };
 
   if (isStreaming) {
     openaiPayload.stream_options = {
@@ -276,7 +280,7 @@ async function handleGenerateContent(
           );
         } finally {
           logRequest({
-            ...makeLogEntry(requestId, model, endpoint, startTime),
+            ...log,
             input_tokens: state.totalInputTokens,
             output_tokens: state.totalOutputTokens,
             cache_read_input_tokens: state.cacheReadInputTokens,
@@ -291,7 +295,7 @@ async function handleGenerateContent(
     const bodyText = await resp.text();
     if (!resp.ok) {
       logRequest({
-        ...makeLogEntry(requestId, model, endpoint, startTime),
+        ...log,
         duration_ms: Date.now() - startTime,
         status_code: resp.status,
         error: bodyText.slice(0, 500),
@@ -312,7 +316,7 @@ async function handleGenerateContent(
     const cachedTokens = usage.prompt_tokens_details?.cached_tokens ?? 0;
     const reasoningTokens = usage.completion_tokens_details?.reasoning_tokens ?? 0;
     logRequest({
-      ...makeLogEntry(requestId, model, endpoint, startTime),
+      ...log,
       input_tokens: Math.max(0, (usage.prompt_tokens ?? 0) - cachedTokens),
       output_tokens: Math.max(0, (usage.completion_tokens ?? 0) - reasoningTokens),
       cache_read_input_tokens: cachedTokens,
@@ -328,7 +332,7 @@ async function handleGenerateContent(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logRequest({
-      ...makeLogEntry(requestId, model, endpoint, startTime),
+      ...log,
       duration_ms: Date.now() - startTime,
       status_code: 504,
       error: msg,

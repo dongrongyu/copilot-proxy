@@ -93,7 +93,7 @@ interface OpenAIToolCall {
  * OpenAI roles: "system" | "user" | "assistant" | "tool"
  *
  * Rules:
- *   - "user" + functionResponse part => emit separate `role: "tool"` messages
+ *   - functionResponse parts => emit separate `role: "tool"` messages
  *   - "user" + text/inlineData       => `role: "user"` (parts[] if multimodal)
  *   - "model" + text                 => `role: "assistant", content: text`
  *   - "model" + functionCall         => `role: "assistant", tool_calls: [...]`
@@ -104,6 +104,18 @@ export function convertGeminiContentsToOpenAI(contents: any[]): any[] {
   for (const content of contents ?? []) {
     const role = content?.role ?? "user";
     const parts = content?.parts ?? [];
+
+    // Antigravity CLI sends functionResponse parts with role "model".
+    const toolMessages = parts.flatMap((part: any) => {
+      const response = part?.functionResponse;
+      if (!response) return [];
+      const result = response.response;
+      return [{
+        role: "tool",
+        tool_call_id: response.id || response.name || `call_${cryptoRandomId()}`,
+        content: typeof result === "string" ? result : (JSON.stringify(result) ?? ""),
+      }];
+    });
 
     if (role === "model") {
       const textParts: string[] = [];
@@ -122,18 +134,19 @@ export function convertGeminiContentsToOpenAI(contents: any[]): any[] {
           });
         }
       }
-      const msg: any = { role: "assistant" };
       const text = textParts.join("");
-      if (text) msg.content = text;
-      if (toolCalls.length > 0) msg.tool_calls = toolCalls;
-      if (!text && toolCalls.length === 0) msg.content = "";
-      messages.push(msg);
+      if (text || toolCalls.length > 0 || toolMessages.length === 0) {
+        const msg: any = { role: "assistant" };
+        if (text || toolCalls.length === 0) msg.content = text;
+        if (toolCalls.length > 0) msg.tool_calls = toolCalls;
+        messages.push(msg);
+      }
+      messages.push(...toolMessages);
       continue;
     }
 
     // role === "user" (default)
     const userParts: OpenAIUserPart[] = [];
-    const toolMessages: any[] = [];
 
     for (const p of parts) {
       if (typeof p?.text === "string") {
@@ -143,20 +156,6 @@ export function convertGeminiContentsToOpenAI(contents: any[]): any[] {
         userParts.push({
           type: "image_url",
           image_url: { url: `data:${mime};base64,${p.inlineData.data}` },
-        });
-      } else if (p?.functionResponse) {
-        const fr = p.functionResponse;
-        let content = "";
-        if (fr.response !== undefined) {
-          content =
-            typeof fr.response === "string"
-              ? fr.response
-              : JSON.stringify(fr.response);
-        }
-        toolMessages.push({
-          role: "tool",
-          tool_call_id: fr.id || fr.name || `call_${cryptoRandomId()}`,
-          content,
         });
       }
     }
@@ -175,7 +174,7 @@ export function convertGeminiContentsToOpenAI(contents: any[]): any[] {
     }
     // Append tool results AFTER user content (matches Gemini semantics where
     // the user turn may contain function responses from a previous tool call).
-    for (const tm of toolMessages) messages.push(tm);
+    messages.push(...toolMessages);
   }
 
   return messages;

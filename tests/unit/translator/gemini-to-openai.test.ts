@@ -114,6 +114,31 @@ describe("convertGeminiContentsToOpenAI", () => {
     expect(msgs[1].tool_call_id).toBe("c1");
     expect(JSON.parse(msgs[1].content)).toEqual({ ok: true });
   });
+
+  test("Antigravity tool results with role model follow the assistant tool call", () => {
+    const msgs = convertGeminiContentsToOpenAI([
+      {
+        role: "model",
+        parts: [{ functionCall: { id: "c1", name: "read_file", args: { path: "proof.txt" } } }],
+      },
+      {
+        role: "model",
+        parts: [{ functionResponse: { id: "c1", name: "read_file", response: { text: "OK" } } }],
+      },
+    ]);
+
+    expect(msgs).toEqual([
+      {
+        role: "assistant",
+        tool_calls: [{
+          id: "c1",
+          type: "function",
+          function: { name: "read_file", arguments: '{"path":"proof.txt"}' },
+        }],
+      },
+      { role: "tool", tool_call_id: "c1", content: '{"text":"OK"}' },
+    ]);
+  });
 });
 
 describe("convertGeminiSystemInstructionToOpenAI", () => {

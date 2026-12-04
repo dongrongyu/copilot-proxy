@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { startServer } from "./cli/start";
 import { configureGheEndpoint, loginCommand } from "./cli/login";
 import { configCommand } from "./cli/config";
+import { ANTIGRAVITY_DEFAULT_MODEL, antigravityCommand } from "./cli/antigravity";
 import { usageCommand } from "./cli/usage";
 import { logsCommand } from "./cli/logs";
 import { serviceCommand } from "./cli/service";
@@ -46,9 +47,17 @@ program
 
 program
   .command("config <target>")
-  .description("configure a client tool: claude | codex | gemini | all")
+  .description("configure a client tool: claude | codex | gemini | antigravity | all")
   .option("-o, --output <path>", "custom output path for the generated settings file")
   .action((target, opts) => configCommand(target, opts));
+
+program
+  .command("antigravity")
+  .description("launch Antigravity CLI through the proxy")
+  .option("--base-url <url>", "proxy base URL (defaults to config.yaml)")
+  .option("--model <id>", "model to start Antigravity CLI with", ANTIGRAVITY_DEFAULT_MODEL)
+  .argument("[agyArgs...]", "arguments to pass to agy after --")
+  .action(antigravityCommand);
 
 program
   .command("usage")
@@ -94,6 +103,8 @@ Examples:
   $ copilot-proxy start                 run the proxy (default http://127.0.0.1:8989)
   $ copilot-proxy start -p 8080         run on a custom port
   $ copilot-proxy config claude         wire Claude Code to this proxy
+  $ copilot-proxy config antigravity    configure agy with Gemini 4 Neon (XHigh)
+  $ copilot-proxy antigravity           launch Antigravity CLI with Gemini 4 Neon
   $ copilot-proxy web-search use webiq <key>   set WebIQ key, switch provider, enable
   $ copilot-proxy web-search use tavily        switch to Tavily using its saved key
   $ copilot-proxy web-search on                enable web search (current provider)

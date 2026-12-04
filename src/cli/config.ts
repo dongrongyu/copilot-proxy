@@ -9,6 +9,12 @@ import { getGitHubToken } from "../auth/github-token";
 import { ensureCopilotToken, fetchModels } from "../auth/copilot-token";
 import { reverseModelName } from "../proxy/model-mapping";
 import {
+  ANTIGRAVITY_MODEL_LABEL,
+  ANTIGRAVITY_SETTINGS_PATH,
+  formatAntigravityEnvironmentCommands,
+  writeAntigravityConfig,
+} from "./antigravity";
+import {
   CODEX_CATALOG_FILENAME,
   buildCodexCatalogForCopilot,
   type CodexModelCatalog,
@@ -339,13 +345,16 @@ export async function configCommand(target: string, options?: { output?: string 
       case "gemini":
         await configGemini(baseUrl, options?.output);
         break;
+      case "antigravity":
+        await configAntigravity(baseUrl, options?.output);
+        break;
       case "all":
         await configClaude(baseUrl, options?.output);
         await configCodex(baseUrl, options?.output);
         await configGemini(baseUrl, options?.output);
         break;
       default:
-        console.error(`Unknown target: ${target}. Use: claude, codex, gemini, or all`);
+        console.error(`Unknown target: ${target}. Use: claude, codex, gemini, antigravity, or all`);
         process.exit(1);
     }
   } finally {
@@ -946,6 +955,34 @@ async function configGemini(baseUrl: string, outputPath?: string): Promise<void>
   console.log(`  Model=${selectedModel}`);
   console.log(`\nNext steps:`);
   console.log(`  gemini`);
+}
+
+async function configAntigravity(baseUrl: string, outputPath?: string): Promise<void> {
+  const nativeWindows = process.platform === "win32";
+  const defaultPath = join(homedir(), ...ANTIGRAVITY_SETTINGS_PATH);
+  const targets = [{ path: outputPath ?? defaultPath, windows: nativeWindows }];
+
+  if (!outputPath && !nativeWindows) {
+    const { win } = resolveConfigTargets(...ANTIGRAVITY_SETTINGS_PATH);
+    if (win) {
+      console.log("\nWhere to configure Antigravity CLI?\n");
+      console.log(`  1) WSL only    (${defaultPath})`);
+      console.log(`  2) Windows only (${win})`);
+      console.log("  3) Both");
+      const choice = await prompt("\nChoice [3]: ");
+      const windowsTarget = { path: win, windows: true };
+      if (choice === "2") targets[0] = windowsTarget;
+      else if (choice !== "1") targets.push(windowsTarget);
+    }
+  }
+
+  const written = writeAntigravityConfig(targets.map(({ path }) => path));
+  for (const path of written) console.log(`[Config] Wrote ${path}`);
+  console.log(`[Config] Using ${ANTIGRAVITY_MODEL_LABEL} via ${baseUrl}`);
+  if (outputPath) console.log(`Place the settings file at ${defaultPath} before launching agy.`);
+  for (const { windows } of targets) {
+    console.log(`\n${formatAntigravityEnvironmentCommands(baseUrl, windows)}`);
+  }
 }
 
 /**
