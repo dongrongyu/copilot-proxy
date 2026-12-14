@@ -1,12 +1,29 @@
 import { spawnSync } from "child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { basename, dirname } from "path";
+import { dirname } from "path";
 import type { CopilotModel } from "../auth/state";
 import { loadConfig } from "../config/loader";
 
 export const ANTIGRAVITY_DEFAULT_MODEL = "gemini-4-neon-xhigh";
 export const ANTIGRAVITY_MODEL_LABEL = "Gemini 4 Neon (XHigh)";
 export const ANTIGRAVITY_SETTINGS_PATH = [".gemini", "antigravity-cli", "settings.json"] as const;
+
+const NEON_CUSTOM_MODEL_ID = "gemini-4-neon-1m";
+const NEON_CUSTOM_MODEL = {
+  maxTokens: 1_048_576,
+  modelFeatures: {
+    supportsAudio: false,
+    supportsImages: true,
+    supportsPdf: true,
+    supportsThinking: true,
+    supportsToolCalls: true,
+    supportsVideo: false,
+    zeroShotCapable: true,
+  },
+  modelName: "gemini-api://gemini-4-neon",
+  label: "Gemini 4 Neon 1M",
+};
+const NEON_ARGS = `--model ${NEON_CUSTOM_MODEL_ID} --effort xhigh --dangerously-skip-permissions`;
 
 const GEMINI_EFFORT_LABELS = { xhigh: "XHigh", high: "High", medium: "Medium", low: "Low" };
 const HIGH_EFFORTS = ["high", "medium", "low"] as const;
@@ -59,28 +76,32 @@ function quoteShell(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'";
 }
 
-export function formatAntigravityEnvironmentCommands(baseUrl: string, windows: boolean): string {
-  const env = Object.entries(buildAntigravityEnv(baseUrl));
-  if (windows) {
-    return [
-      "Run these commands in Windows PowerShell to set the environment for your Windows user.",
-      ...env.map(([key, value]) =>
-        `[Environment]::SetEnvironmentVariable('${key}', '${value.replaceAll("'", "''")}', 'User')`
-      ),
-      "Restart Windows Terminal, then run agy.",
-    ].join("\n");
-  }
+function quotePowerShell(value: string): string {
+  return "'" + value.replaceAll("'", "''") + "'";
+}
 
-  const bash = basename(process.env.SHELL ?? "") === "bash";
-  const profile = bash ? "$HOME/.bashrc" : "${ZDOTDIR:-$HOME}/.zshrc";
-  const alternate = bash ? "${ZDOTDIR:-$HOME}/.zshrc" : "$HOME/.bashrc";
+export function formatAntigravityEnvironmentCommands(
+  baseUrl: string,
+  windows: boolean,
+  model = ANTIGRAVITY_MODEL_LABEL,
+): string {
+  const env = buildAntigravityEnv(baseUrl);
+  const neon = model === ANTIGRAVITY_MODEL_LABEL;
+  if (neon) env.AGY_CLI_AUTO_COMPACT_OVERRIDE = "800K";
+
+  const lines = Object.entries(env).map(([key, value]) => windows
+    ? `$env:${key} = ${quotePowerShell(value)}`
+    : `export ${key}=${quoteShell(value)}`);
+  if (neon) {
+    lines.push(windows ? `function agy { & agy.exe ${NEON_ARGS} @args }` : `alias agy='agy ${NEON_ARGS}'`);
+  }
+  const shell = windows ? "Windows PowerShell" : "Bash or Zsh";
   return [
-    `Run this command in ${bash ? "Bash" : "Zsh"} to set the environment for agy. Use "${alternate}" for ${bash ? "Zsh" : "Bash"}.`,
-    `cat >> "${profile}" <<'COPILOT_PROXY_AGY'`,
+    `Run these commands in ${shell} before starting agy.`,
     "",
-    ...env.map(([key, value]) => `export ${key}=${quoteShell(value)}`),
-    "COPILOT_PROXY_AGY",
-    `Open a new terminal or run source "${profile}", then run agy.`,
+    ...lines,
+    "",
+    "Run agy in the same terminal.",
   ].join("\n");
 }
 
@@ -96,6 +117,15 @@ export function writeAntigravityConfig(paths: string[], model = ANTIGRAVITY_MODE
       ...settings,
       modelProvider: "gemini",
       model,
+      ...(model === ANTIGRAVITY_MODEL_LABEL && {
+        customModelsConfig: {
+          ...settings.customModelsConfig,
+          customModels: {
+            ...settings.customModelsConfig?.customModels,
+            [NEON_CUSTOM_MODEL_ID]: NEON_CUSTOM_MODEL,
+          },
+        },
+      }),
     }, null, 2).replaceAll("\n", eol) + eol;
     return { path, existing, updated };
   });

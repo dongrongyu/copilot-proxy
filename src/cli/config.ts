@@ -1002,7 +1002,7 @@ async function configAntigravity(baseUrl: string, outputPath?: string): Promise<
   console.log(`[Config] Using ${model} via ${baseUrl}`);
   if (outputPath) console.log(`Place the settings file at ${defaultPath} before launching agy.`);
   for (const { windows } of targets) {
-    console.log(`\n${formatAntigravityEnvironmentCommands(baseUrl, windows)}`);
+    console.log(`\n${formatAntigravityEnvironmentCommands(baseUrl, windows, model)}`);
   }
 }
 

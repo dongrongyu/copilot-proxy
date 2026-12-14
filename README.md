@@ -93,11 +93,11 @@ Configure `agy` from WSL, Linux, macOS, or Windows.
 copilot-proxy config antigravity
 ```
 
-Setup lists the running proxy's Gemini models that `agy` supports and saves the chosen model with the highest shared effort. Press Enter to select **Gemini 4 Neon (XHigh)** when available. Neon has a 1,048,576-token context window, including up to 65,536 tokens for the response. Use `/model` in Antigravity to switch models.
+Setup lists the running proxy's Gemini models that `agy` supports and saves the chosen model with the highest shared effort. Press Enter to select **Gemini 4 Neon (XHigh)** when available. This adds the `gemini-4-neon-1m` custom model with a 1,048,576-token window. The printed commands set auto-compaction to 800,000 tokens and define an `agy` shortcut that selects the custom model at XHigh and uses `--dangerously-skip-permissions` to approve tool permissions automatically. The auto-compaction override applies to the whole `agy` session, including after switching models with `/model`.
 
-Setup merges `~/.gemini/antigravity-cli/settings.json` for the selected client. On Windows this path is under `%USERPROFILE%`. When WSL detects a Windows home, you can configure WSL, Windows, or both. With `--output <path>`, setup writes the settings to the specified file.
+Setup merges `~/.gemini/antigravity-cli/settings.json` for the selected client. On Windows this path is under `%USERPROFILE%`. When WSL detects a Windows home, you can configure WSL, Windows, or both. With `--output <path>`, setup writes the settings to the specified file and prints the shell setup instructions.
 
-Run the environment commands printed by setup. The Bash or Zsh command appends two exports to your shell startup file. In Windows PowerShell, the commands save the variables for your Windows user account. Start a new terminal and run `agy`. The proxy URL comes from the address and port in `config.yaml`. If you copied an earlier `agy()` function into your shell profile, replace that block with the two exports.
+Run the printed commands in Bash, Zsh, or Windows PowerShell, then run `agy` in the same terminal. The proxy URL comes from the address and port in `config.yaml`.
 
 The one-session launcher also defaults to Neon (XHigh).
 

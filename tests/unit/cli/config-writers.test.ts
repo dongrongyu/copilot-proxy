@@ -158,6 +158,29 @@ describe("Non-interactive config writers", () => {
   });
 
   describe("writeAntigravityConfig", () => {
+    test("registers Neon 1M alongside existing custom models", () => {
+      const path = join(dir, "settings.json");
+      const existing = { modelName: "gemini-api://gemini-4-carbon", label: "Carbon" };
+      writeFileSync(path, JSON.stringify({ customModelsConfig: { customModels: { carbon: existing } } }));
+
+      writeAntigravityConfig([path]);
+
+      expect(JSON.parse(readFileSync(path, "utf-8"))).toMatchObject({
+        model: "Gemini 4 Neon (XHigh)",
+        modelProvider: "gemini",
+        customModelsConfig: {
+          customModels: {
+            carbon: existing,
+            "gemini-4-neon-1m": {
+              modelName: "gemini-api://gemini-4-neon",
+              maxTokens: 1_048_576,
+              modelFeatures: { supportsThinking: true, supportsToolCalls: true },
+            },
+          },
+        },
+      });
+    });
+
     test("merges WSL and Windows native settings with their existing line endings", () => {
       const linuxPath = join(dir, "wsl", "settings.json");
       const windowsPath = join(dir, "windows", "settings.json");
@@ -207,10 +230,27 @@ describe("Antigravity setup", () => {
     expect(models).toEqual(["Gemini 4 Neon (XHigh)", "Gemini 4 Carbon (High)", "Gemini 4 Hydrogen (Medium)"]);
   });
 
-  test("prints direct shell exports for manual activation", () => {
+  test("prints shell exports and the Neon shortcut for manual activation", () => {
     const instructions = formatAntigravityEnvironmentCommands("http://127.0.0.1:8989", false);
     expect(instructions).toContain("export GEMINI_API_KEY='copilot-proxy'");
     expect(instructions).toContain("export GOOGLE_GEMINI_BASE_URL='http://127.0.0.1:8989'");
-    expect(instructions).not.toContain("agy() {");
+    expect(instructions).toContain("export AGY_CLI_AUTO_COMPACT_OVERRIDE='800K'");
+    expect(instructions).toContain("alias agy='agy --model gemini-4-neon-1m --effort xhigh --dangerously-skip-permissions'");
+    expect(instructions).toContain("Run agy in the same terminal.");
+    expect(instructions).not.toContain(">>");
+  });
+
+  test("prints a PowerShell shortcut that forwards extra arguments", () => {
+    const instructions = formatAntigravityEnvironmentCommands("http://127.0.0.1:8989", true);
+    expect(instructions).toContain("$env:AGY_CLI_AUTO_COMPACT_OVERRIDE = '800K'");
+    expect(instructions).toContain("function agy { & agy.exe --model gemini-4-neon-1m --effort xhigh --dangerously-skip-permissions @args }");
+    expect(instructions).not.toContain("SetEnvironmentVariable");
+  });
+
+  test("prints the proxy environment for other models", () => {
+    const instructions = formatAntigravityEnvironmentCommands("http://localhost:8989", false, "Gemini 4 Carbon (High)");
+    expect(instructions).toContain("export GOOGLE_GEMINI_BASE_URL='http://localhost:8989'");
+    expect(instructions).not.toContain("alias agy=");
+    expect(instructions).not.toContain("AGY_CLI_AUTO_COMPACT_OVERRIDE");
   });
 });
