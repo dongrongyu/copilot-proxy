@@ -92,6 +92,36 @@ describe("translateOpenAIChunkToGemini", () => {
     );
     expect(out[0].candidates[0].finishReason).toBe("MAX_TOKENS");
   });
+
+  test("trailing usage includes cached tokens in the full prompt count", () => {
+    const state = new GeminiStreamState("gemini-4-neon");
+    translateOpenAIChunkToGemini(
+      { choices: [{ delta: {}, finish_reason: "stop" }] },
+      state,
+    );
+
+    const out = translateOpenAIChunkToGemini(
+      {
+        choices: [],
+        usage: {
+          prompt_tokens: 802_000,
+          prompt_tokens_details: { cached_tokens: 798_900 },
+          completion_tokens: 50,
+        },
+      },
+      state,
+    );
+
+    expect(out).toHaveLength(1);
+    expect(out[0].usageMetadata).toEqual({
+      promptTokenCount: 802_000,
+      cachedContentTokenCount: 798_900,
+      candidatesTokenCount: 50,
+      totalTokenCount: 802_050,
+    });
+    expect(state.totalInputTokens).toBe(3_100);
+    expect(state.cacheReadInputTokens).toBe(798_900);
+  });
 });
 
 describe("buildGeminiErrorStreamChunk", () => {

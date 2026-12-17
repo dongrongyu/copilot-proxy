@@ -23,6 +23,17 @@ export class GeminiStreamState {
   constructor(model: string) {
     this.model = model;
   }
+
+  get usageMetadata() {
+    // Gemini clients count cached input toward the full context window.
+    const promptTokenCount = this.totalInputTokens + this.cacheReadInputTokens;
+    return {
+      promptTokenCount,
+      ...(this.cacheReadInputTokens > 0 ? { cachedContentTokenCount: this.cacheReadInputTokens } : {}),
+      candidatesTokenCount: this.totalOutputTokens,
+      totalTokenCount: promptTokenCount + this.totalOutputTokens,
+    };
+  }
 }
 
 function tryParseJson(s: string): any | null {
@@ -65,11 +76,7 @@ export function translateOpenAIChunkToGemini(
         candidates: [
           { content: { role: "model", parts: [] }, index: 0 },
         ],
-        usageMetadata: {
-          promptTokenCount: state.totalInputTokens,
-          candidatesTokenCount: state.totalOutputTokens,
-          totalTokenCount: state.totalInputTokens + state.totalOutputTokens,
-        },
+        usageMetadata: state.usageMetadata,
         modelVersion: state.model,
         responseId: state.responseId,
       });
@@ -147,11 +154,7 @@ export function translateOpenAIChunkToGemini(
           index: 0,
         },
       ],
-      usageMetadata: {
-        promptTokenCount: state.totalInputTokens,
-        candidatesTokenCount: state.totalOutputTokens,
-        totalTokenCount: state.totalInputTokens + state.totalOutputTokens,
-      },
+      usageMetadata: state.usageMetadata,
       modelVersion: state.model,
       responseId: state.responseId,
     });
@@ -190,11 +193,7 @@ export function buildGeminiErrorStreamChunk(
         index: 0,
       },
     ],
-    usageMetadata: {
-      promptTokenCount: state.totalInputTokens,
-      candidatesTokenCount: state.totalOutputTokens,
-      totalTokenCount: state.totalInputTokens + state.totalOutputTokens,
-    },
+    usageMetadata: state.usageMetadata,
     modelVersion: state.model,
     responseId: state.responseId,
   };
